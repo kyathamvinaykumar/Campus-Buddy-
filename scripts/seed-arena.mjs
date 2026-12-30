@@ -76,6 +76,13 @@ const LEVEL = {
   hard: "HARD (combines two or more techniques or needs an advanced algorithm/optimisation, competitive-programming level)",
 };
 
+const MODELS = [
+  env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.7-flash",
+  "gemini-3.8-flash",
+];
+
 async function batch(topic, diff, avoid) {
   const prompt = `Create ${PER_BATCH + 4} distinct ${LEVEL[diff]} coding problems on the topic "${topic}" for a LeetCode-style practice platform for B.Tech students.
 
@@ -85,15 +92,16 @@ Rules:
 - summary: one clear sentence describing exactly what to compute.
 - tags: 2–4 short technique tags (e.g. "hashing", "dp", "bfs").
 - All problems must be different from each other${avoid.length ? ` and from these existing titles: ${avoid.slice(-120).join("; ")}` : ""}.`;
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const model = MODELS[attempt % MODELS.length];
     try {
       const res = await ai.models.generateContent({
-        model: env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+        model,
         contents: prompt,
         config: {
           temperature: 0.9,
           maxOutputTokens: 8000,
-          thinkingConfig: { thinkingLevel: "MINIMAL" },
+          thinkingConfig: { thinkingLevel: /lite/.test(model) ? "MINIMAL" : "LOW" },
           responseMimeType: "application/json",
           responseJsonSchema: schema,
         },
@@ -101,8 +109,8 @@ Rules:
       const list = JSON.parse(res.text).problems.filter((p) => p.title && p.summary);
       if (list.length >= PER_BATCH) return list;
     } catch (err) {
-      console.warn(`  retry ${topic}/${diff}: ${String(err.message ?? err).slice(0, 120)}`);
-      await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
+      console.warn(`  retry ${topic}/${diff} (${model}): ${String(err.message ?? err).slice(0, 100)}`);
+      await new Promise((r) => setTimeout(r, Math.min(30_000, 3000 * (attempt + 1))));
     }
   }
   throw new Error(`Failed batch ${topic}/${diff}`);
@@ -122,7 +130,7 @@ async function worker() {
     console.log(`✓ ${++done} ${j.key} (${cache[j.key].length})`);
   }
 }
-await Promise.all([worker(), worker(), worker(), worker()]);
+await Promise.all([worker(), worker()]);
 
 // Deduplicate within each difficulty, keep exactly PER_BATCH per topic, then interleave with a seeded shuffle.
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
