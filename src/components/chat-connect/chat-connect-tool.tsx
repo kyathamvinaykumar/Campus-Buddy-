@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Loader2,
   MessageSquareText,
   MessagesSquare,
+  Minus,
   Paperclip,
   Play,
   Search,
@@ -96,6 +98,10 @@ function CodeBubble({ m, mine }: { m: Message; mine: boolean }) {
   );
 }
 
+function PairWorkspacePortal({ open, children }: { open: boolean; children: ReactNode }) {
+  return open ? createPortal(children, document.body) : children;
+}
+
 export function ChatConnectTool({ accountId, name }: { accountId: string; name: string }) {
   const supabase = useMemo(() => createClient(), []);
   const [me, setMe] = useState<{ id: string; account: string; name: string } | null>(null);
@@ -112,6 +118,7 @@ export function ChatConnectTool({ accountId, name }: { accountId: string; name: 
   const [codeLang, setCodeLang] = useState("python");
   const [sending, setSending] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
+  const [pairChatVisible, setPairChatVisible] = useState(true);
   const [pair, setPair] = useState<Pair | null>(null);
   const [pairRunning, setPairRunning] = useState(false);
   const [partnerEditing, setPartnerEditing] = useState(false);
@@ -289,6 +296,7 @@ ${body}`, "code", l?.id ?? "plaintext");
 
   const openPair = () => {
     setPairOpen(true);
+    setPairChatVisible(true);
     if (!pair && active) updatePair({});
   };
 
@@ -451,7 +459,14 @@ ${body}`, "code", l?.id ?? "plaintext");
         </aside>
 
         {/* Conversation */}
-        <section className={cn("flex h-[calc(100dvh-170px)] min-h-[560px] flex-col overflow-hidden rounded-[28px] border border-maroon-900/10 bg-beige-50/90 shadow-soft", !activeId && "max-lg:hidden")}>
+        <PairWorkspacePortal open={pairOpen && !!active}>
+        <section className={cn(
+          "flex flex-col overflow-hidden",
+          pairOpen && active
+            ? "fixed inset-0 z-[100] h-dvh bg-ink-950"
+            : "h-[calc(100dvh-170px)] min-h-[560px] rounded-[28px] border border-maroon-900/10 bg-beige-50/90 shadow-soft",
+          !activeId && "max-lg:hidden",
+        )}>
           {!active ? (
             <div className="grid flex-1 place-items-center p-8 text-center">
               <div>
@@ -462,7 +477,7 @@ ${body}`, "code", l?.id ?? "plaintext");
             </div>
           ) : (
             <>
-              <header className="flex items-center gap-3 border-b border-maroon-900/8 px-4 py-3">
+              <header className={pairOpen ? "hidden" : "flex items-center gap-3 border-b border-maroon-900/8 px-4 py-3"}>
                 <button onClick={() => setActiveId(null)} className="grid size-9 cursor-pointer place-items-center rounded-xl text-ink-600 hover:bg-maroon-900/6 lg:hidden" aria-label="Back">
                   <ArrowLeft className="size-4" />
                 </button>
@@ -485,9 +500,23 @@ ${body}`, "code", l?.id ?? "plaintext");
                 </button>
               </header>
 
-              <div className={cn("grid min-h-0 flex-1", pairOpen && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]")}>
+              <div className={pairOpen ? "flex min-h-0 flex-1 flex-col" : "grid min-h-0 flex-1"}>
                 {/* Messages */}
-                <div className="flex min-h-0 flex-col">
+                <div className={cn(
+                  "min-h-0 flex-col",
+                  pairOpen
+                    ? (pairChatVisible ? "fixed flex" : "hidden") + " right-3 bottom-3 z-10 h-[min(440px,65dvh)] w-[min(355px,calc(100vw-24px))] overflow-hidden rounded-2xl border border-maroon-900/15 bg-beige-50 shadow-2xl sm:right-5 sm:bottom-5"
+                    : "flex",
+                )}>
+                  {pairOpen && (
+                    <header className="flex items-center gap-2 bg-maroon-800 px-3 py-2 text-beige-50">
+                      <Avatar name={active.other_name ?? "?"} url={active.other_avatar} size={28} />
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{active.other_name || "Campus Buddy user"}</span>
+                      <button onClick={() => setPairChatVisible(false)} className="grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-white/10" aria-label="Minimize chat">
+                        <Minus className="size-4" />
+                      </button>
+                    </header>
+                  )}
                   <div className="scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-4">
                     {loadingMsgs ? (
                       <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-500">
@@ -578,7 +607,7 @@ ${body}`, "code", l?.id ?? "plaintext");
                         rows={codeMode ? 6 : 1}
                         placeholder={codeMode ? "Paste your code…" : "Message, link or idea… (Enter to send)"}
                         className={cn(
-                          "max-h-48 min-h-11 flex-1 resize-none rounded-2xl border border-maroon-900/12 px-4 py-2.5 text-[14.5px] outline-none focus:border-maroon-500/40 focus:ring-4 focus:ring-maroon-500/10",
+                          "max-h-48 min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-maroon-900/12 px-4 py-2.5 text-[14.5px] outline-none focus:border-maroon-500/40 focus:ring-4 focus:ring-maroon-500/10",
                           codeMode ? "bg-ink-950 font-mono text-[13px] text-beige-100" : "bg-white/90",
                         )}
                       />
@@ -596,8 +625,12 @@ ${body}`, "code", l?.id ?? "plaintext");
 
                 {/* Pair programming */}
                 {pairOpen && (
-                  <div className="flex min-h-[480px] flex-col border-maroon-900/10 bg-ink-950 xl:border-l max-xl:border-t">
-                    <div className="flex items-center gap-2 border-b border-white/8 px-3 py-2">
+                  <div className="flex min-h-0 flex-1 flex-col bg-ink-950">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/8 bg-maroon-950 px-3 py-2">
+                      <button onClick={() => setPairOpen(false)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-[12.5px] font-semibold text-beige-100 hover:bg-white/10">
+                        <ArrowLeft className="size-4" /> Exit
+                      </button>
+                      <span className="hidden max-w-40 truncate text-[13px] font-semibold text-beige-100 sm:block">{active.other_name || "Pair programming"}</span>
                       <select
                         value={pair?.language ?? "python"}
                         onChange={(e) => {
@@ -622,6 +655,9 @@ ${body}`, "code", l?.id ?? "plaintext");
                         title="Post this code in the chat"
                       >
                         <Send className="size-3.5" /> Share to chat
+                      </button>
+                      <button onClick={() => setPairChatVisible((visible) => !visible)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-maroon-700 px-3 text-[12.5px] font-bold text-white" aria-expanded={pairChatVisible}>
+                        <MessagesSquare className="size-3.5" /> Chat
                       </button>
                       <button onClick={runPair} disabled={pairRunning} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[12.5px] font-bold text-white disabled:opacity-60">
                         {pairRunning ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />} Run
@@ -650,6 +686,7 @@ ${body}`, "code", l?.id ?? "plaintext");
             </>
           )}
         </section>
+        </PairWorkspacePortal>
       </div>
 
       {contacts.length === 0 && me && (
