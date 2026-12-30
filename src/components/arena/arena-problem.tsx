@@ -130,7 +130,8 @@ export function ArenaProblem({ id }: { id: number }) {
     setProblem(null);
     try {
       const res = await fetch(`/api/arena/problem/${id}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!data) throw new Error("The Arena server did not respond. Please try again.");
       if (!res.ok) throw new Error(data.error ?? "Couldn't load this problem.");
       setProblem(data);
       setCustomInput(data.examples?.[0]?.input ?? "");
@@ -190,7 +191,8 @@ export function ArenaProblem({ id }: { id: number }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id, language, code, mode, stdin: customInput }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (!data) throw new Error("The code runner did not respond. Please try again.");
         if (!res.ok) throw new Error(data.error ?? "Couldn't run your code.");
         setReport(data);
         const firstFail = (data as JudgeReport).cases.findIndex((c) => c.verdict !== "accepted");
@@ -546,7 +548,10 @@ export function ArenaProblem({ id }: { id: number }) {
                             </button>
                           ))}
                         </div>
-                        {report.cases[activeCase] && (
+                        {report.cases[activeCase] && !report.cases[activeCase].sample && (
+                          <p className="text-[13px] text-ink-600">Hidden test failed. Its input and expected output are private.</p>
+                        )}
+                        {report.cases[activeCase]?.sample && (
                           <div className="grid gap-2 sm:grid-cols-3">
                             <Block label="Input" text={report.cases[activeCase].input} />
                             <Block label="Your output" text={report.cases[activeCase].output} />

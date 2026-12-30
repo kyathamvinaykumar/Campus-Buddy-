@@ -169,8 +169,8 @@ function PracticeQuestion({ q, n }: { q: Practice["questions"][number]; n: numbe
   );
 }
 
-export function LearnTool({ openId }: { openId?: string }) {
-  const [skill, setSkill] = useState("");
+export function LearnTool({ openId, initialSkill }: { openId?: string; initialSkill?: string }) {
+  const [skill, setSkill] = useState(initialSkill ?? "");
   const [level, setLevel] = useState(LEVELS[0]);
   const upload = useDocumentUpload();
   const path = useJsonStream<LearnPath>("/api/ai/learn/path");

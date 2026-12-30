@@ -9,6 +9,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <Dashboard
+      userId={user.id}
       firstName={displayName(user, profile).split(" ")[0]}
       accountId={profile?.account_id ?? null}
       welcome={params.welcome === "1"}

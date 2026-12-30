@@ -54,7 +54,12 @@ export async function POST(request: Request) {
   if (!code.trim()) return Response.json({ error: "Write your solution first." }, { status: 400 });
   if (code.length > 100_000) return Response.json({ error: "Your code is too long." }, { status: 413 });
 
-  const problem = await getProblem(id).catch(() => null);
+  let problem: Awaited<ReturnType<typeof getProblem>>;
+  try {
+    problem = await getProblem(id);
+  } catch {
+    return Response.json({ error: "This problem could not be prepared. Please open it in the Arena and try again." }, { status: 503 });
+  }
   if (!problem) return Response.json({ error: "Unknown problem." }, { status: 404 });
   const { detail } = problem;
 
@@ -106,8 +111,9 @@ export async function POST(request: Request) {
       total: tests.length,
       runtime_ms: Math.max(0, ...cases.map((c) => c.ms)),
       compile_output: r.compileOutput || undefined,
-      // On submit, show the samples plus the first failing hidden test (like LeetCode).
-      cases: mode === "run" ? cases : cases.filter((c) => c.sample || c === firstFail),
+      // Keep hidden test inputs and answers on the server.
+      cases: mode === "run" ? cases : cases.filter((c) => c.sample || c === firstFail).map((c) =>
+        c.sample ? c : { ...c, input: "", expected: "", output: "", stderr: "" }),
     };
   }
 
@@ -115,7 +121,10 @@ export async function POST(request: Request) {
     const { error } = await createAdminClient()
       .from("arena_submissions")
       .insert({ user_id: userId, problem_id: id, language, code, status: report.verdict, passed: report.passed, total: report.total, runtime_ms: report.runtime_ms });
-    if (error) console.error("[arena] save submission", error);
+    if (error) {
+      console.error("[arena] save submission", error.code);
+      return Response.json({ error: "Your submission could not be saved. Please try again." }, { status: 503 });
+    }
   }
   return Response.json(report);
 }

@@ -101,10 +101,13 @@ const preparing = new Map<number, Promise<ArenaDetail>>();
 /** Loads a problem, generating and verifying its statement and tests on first use. */
 export async function getProblem(id: number): Promise<{ row: ArenaRow; detail: ArenaDetail } | null> {
   const admin = createAdminClient();
-  const [{ data: row }, { data: stored }] = await Promise.all([
+  const [{ data: row, error: rowError }, { data: stored, error: detailError }] = await Promise.all([
     admin.from("arena_problems").select("id, slug, title, difficulty, topic, tags, summary").eq("id", id).maybeSingle(),
     admin.from("arena_problem_details").select("detail").eq("problem_id", id).maybeSingle(),
   ]);
+  if (rowError || detailError) {
+    throw new Error("The Arena database could not be read. Please try again.");
+  }
   if (!row) return null;
   if (stored?.detail) return { row: row as ArenaRow, detail: stored.detail as ArenaDetail };
 
@@ -115,8 +118,10 @@ export async function getProblem(id: number): Promise<{ row: ArenaRow; detail: A
       for (let attempt = 0; attempt < 3; attempt++) {
         const result = await generate(row as ArenaRow, feedback);
         if (typeof result !== "string") {
-          await admin.from("arena_problem_details").upsert({ problem_id: id, detail: result });
-          await admin.from("arena_problems").update({ ready: true }).eq("id", id);
+          const { error: saveError } = await admin.from("arena_problem_details").upsert({ problem_id: id, detail: result });
+          if (saveError) throw new Error("The Arena could not save this problem. Please try again.");
+          const { error: readyError } = await admin.from("arena_problems").update({ ready: true }).eq("id", id);
+          if (readyError) console.error("[arena] could not mark problem ready", readyError.code);
           return result;
         }
         feedback = result;

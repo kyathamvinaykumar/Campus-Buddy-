@@ -67,6 +67,8 @@ export function ArenaList() {
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [listError, setListError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [count, setCount] = useState(0);
   const [stats, setStats] = useState<Stat[]>([]);
   const [mine, setMine] = useState<Map<number, boolean>>(new Map());
@@ -104,15 +106,16 @@ export function ArenaList() {
       if (status === "solved") q = q.in("id", solvedIds.length ? solvedIds : [-1]);
       if (status === "attempted") q = q.in("id", attemptedIds.length ? attemptedIds : [-1]);
       if (status === "todo" && mine.size) q = q.not("id", "in", `(${[...mine.keys()].join(",")})`);
-      const { data, count: c } = await q.range(page * PAGE, page * PAGE + PAGE - 1);
+      const { data, count: c, error } = await q.range(page * PAGE, page * PAGE + PAGE - 1);
       if (cancelled) return;
+      setListError(Boolean(error));
       setRows((data ?? []) as Row[]);
       setCount(c ?? 0);
     })();
     return () => {
       cancelled = true;
     };
-  }, [supabase, difficulty, topic, debounced, status, page, mine]);
+  }, [supabase, difficulty, topic, debounced, status, page, mine, retry]);
 
   const solved = useMemo(() => {
     const out: Record<Difficulty, number> = { easy: 0, medium: 0, hard: 0 };
@@ -244,7 +247,12 @@ export function ArenaList() {
           <span className="hidden sm:block">Topic</span>
           <span>Difficulty</span>
         </div>
-        {rows === null ? (
+        {listError ? (
+          <div className="px-4 py-14 text-center text-[14px] text-ink-500">
+            <p>Could not load the problem list.</p>
+            <button className="mt-3 cursor-pointer font-bold text-maroon-700" onClick={() => setRetry((n) => n + 1)}>Try again</button>
+          </div>
+        ) : rows === null ? (
           <div className="space-y-px">
             {Array.from({ length: 10 }, (_, i) => (
               <div key={i} className="h-12 animate-pulse bg-maroon-900/[0.03]" />

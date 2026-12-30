@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import { greeting } from "@/lib/utils";
 import { CopyAccountId } from "@/components/app/copy-account-id";
 import { useIsClient } from "@/lib/hooks";
+import { SkillBridge } from "@/components/app/skillbridge";
 
 const TIPS = [
   "Active recall beats re-reading: close the book and explain the topic out loud, then check what you missed.",
@@ -63,11 +64,13 @@ function Orbit() {
 }
 
 export function Dashboard({
+  userId,
   firstName,
   accountId,
   welcome,
   passwordUpdated,
 }: {
+  userId: string;
   firstName: string;
   accountId: string | null;
   welcome: boolean;
@@ -179,6 +182,10 @@ export function Dashboard({
           </motion.div>
         </div>
       </section>
+
+      <div className="mt-7">
+        <SkillBridge userId={userId} />
+      </div>
 
       {/* Tools */}
       <div className="mt-12 mb-6 flex items-end justify-between gap-4">
